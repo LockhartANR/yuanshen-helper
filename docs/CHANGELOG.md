@@ -2,6 +2,12 @@
 
 按版本记录面向用户的功能变化。各版本安装包与 SHA-256 校验值见 [GitHub Releases](https://github.com/LockhartANR/yuanshen-helper/releases)。
 
+## 未发布
+
+### 优化
+
+- 玩家数据与赛博大表优先复用已打开的 openms.top 标签页中的公开录像解析缓存，只联网补齐缺失或不完整的明细，减少重复请求。
+
 ## 1.6.1 — 2026-11-26
 
 ### 新增

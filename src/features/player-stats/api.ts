@@ -1,7 +1,10 @@
+import { SITE_ORIGIN } from '../../shared/constants'
 import { getSettings } from '../../shared/settings'
 import { isAbortError, sleep } from '../../shared/ui'
 import { ApiError } from '../user-search/api'
 import type { VideoDetail, VideoMeta } from './model'
+import { parseVideoDetail } from './detail'
+import { readAvailableSiteVideoCache } from './site-cache-client'
 
 /** 列表接口 1 次/秒。 */
 const LIST_GAP_MS = 1_000
@@ -140,32 +143,6 @@ function asMeta(value: unknown): VideoMeta | null {
   }
 }
 
-function asDetail(value: unknown): VideoDetail | null {
-  if (!value || typeof value !== 'object') return null
-  const row = value as Record<string, unknown>
-  if (typeof row.id !== 'number' || typeof row.timems !== 'number') return null
-  const nullableNumber = (input: unknown): number | null =>
-    typeof input === 'number' && Number.isFinite(input) ? input : null
-  return {
-    id: row.id,
-    software: typeof row.software === 'string' ? row.software : '',
-    level: typeof row.level === 'string' ? row.level : '',
-    mode: typeof row.mode === 'string' ? row.mode : '',
-    end_time: typeof row.end_time === 'string' ? row.end_time : null,
-    timems: row.timems,
-    bv: nullableNumber(row.bv),
-    left: nullableNumber(row.left),
-    right: nullableNumber(row.right),
-    double: nullableNumber(row.double),
-    left_ce: nullableNumber(row.left_ce),
-    right_ce: nullableNumber(row.right_ce),
-    double_ce: nullableNumber(row.double_ce),
-    path: nullableNumber(row.path),
-    op: nullableNumber(row.op),
-    isl: nullableNumber(row.isl),
-  }
-}
-
 export async function fetchVideoList(
   userId: number,
   options: PlayerApiOptions = {},
@@ -196,14 +173,14 @@ async function fetchDetailBatch(
   if (!Array.isArray(data)) throw new ApiError('format', '返回格式异常（staticdetailbatch）')
   const details: VideoDetail[] = []
   for (const item of data) {
-    const detail = asDetail(item)
-    if (detail) details.push(detail)
+    const detail = parseVideoDetail(item)
+    if (detail && ids.includes(detail.id)) details.push(detail)
   }
   return details
 }
 
 /**
- * 分批拉明细：每批 100 个 ID，串行 260ms。
+ * 先复用站点公开缓存，再分批拉缺失的明细：每批 100 个 ID，串行 260ms。
  * 缺失的 ID 会再补一轮（公开状态可能在两次请求之间变化）。
  */
 export async function fetchVideoDetails(
@@ -211,11 +188,17 @@ export async function fetchVideoDetails(
   options: PlayerApiOptions = {},
 ): Promise<{ details: VideoDetail[]; missing: number[] }> {
   const unique = [...new Set(ids)]
-  const batches = chunk(unique, DETAIL_BATCH_SIZE)
-  const collected = new Map<number, VideoDetail>()
+  if (unique.length === 0) return { details: [], missing: [] }
+  options.signal?.throwIfAborted()
+  const baseUrl = await resolveBase(options)
+  const requestOptions = { ...options, baseUrl }
+  const cached = baseUrl === SITE_ORIGIN ? await readAvailableSiteVideoCache(unique, options.signal) : []
+  options.signal?.throwIfAborted()
+  const collected = new Map(cached.map((detail) => [detail.id, detail]))
+  const batches = chunk(unique.filter((id) => !collected.has(id)), DETAIL_BATCH_SIZE)
 
   for (const [index, batch] of batches.entries()) {
-    for (const detail of await fetchDetailBatch(batch, options)) {
+    for (const detail of await fetchDetailBatch(batch, requestOptions)) {
       collected.set(detail.id, detail)
     }
     options.onBatch?.(index + 1, batches.length)
@@ -224,7 +207,7 @@ export async function fetchVideoDetails(
   const missing = unique.filter((id) => !collected.has(id))
   if (missing.length > 0) {
     for (const batch of chunk(missing, DETAIL_BATCH_SIZE)) {
-      for (const detail of await fetchDetailBatch(batch, options)) {
+      for (const detail of await fetchDetailBatch(batch, requestOptions)) {
         collected.set(detail.id, detail)
       }
     }

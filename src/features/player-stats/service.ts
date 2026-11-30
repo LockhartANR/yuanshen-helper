@@ -1,34 +1,11 @@
 import type { PlayerVideoRow } from '../../shared/db'
 import { fetchVideoDetails, fetchVideoList } from './api'
 import { putRows, readUserMeta, readUserRows, saveFetchedAt } from './store'
+import { hasCoreFields, isCompleteDetail } from './detail'
 
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000
 /** 明细字段版本：v3 起带 path / op / isl，旧缓存要重拉。 */
 const DETAIL_VERSION = 3
-
-function hasCoreFields(detail: PlayerVideoRow['detail']): boolean {
-  return (
-    detail !== null &&
-    Number.isFinite(detail.timems) &&
-    detail.timems > 0 &&
-    detail.bv !== null &&
-    Number.isFinite(detail.bv) &&
-    detail.bv > 0
-  )
-}
-
-function isCompleteDetail(detail: PlayerVideoRow['detail']): boolean {
-  return (
-    hasCoreFields(detail) &&
-    detail !== null &&
-    detail.path !== null &&
-    Number.isFinite(detail.path) &&
-    detail.op !== null &&
-    Number.isFinite(detail.op) &&
-    detail.isl !== null &&
-    Number.isFinite(detail.isl)
-  )
-}
 
 export interface FetchProgress {
   done: number
@@ -142,6 +119,7 @@ export async function loadPlayer(
     missing = [...unresolved].filter((id) => !hasCoreFields(cachedById.get(id)?.detail ?? null))
   }
 
+  options.signal?.throwIfAborted()
   await putRows(userId, rows, removed)
   await saveFetchedAt(userId, Date.now(), DETAIL_VERSION)
   return { userId, rows, fetchedAt: Date.now(), fromCache: false, missing }
@@ -189,6 +167,7 @@ export async function ensureDetails(
     }
     return row
   })
+  options.signal?.throwIfAborted()
   await putRows(userId, updated.filter((row) => wanted.has(row.id)))
   return {
     rows: updated,
