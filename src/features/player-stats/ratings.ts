@@ -21,6 +21,26 @@ export interface TopAverages {
   stnb: number
 }
 
+export interface PpScores {
+  all: number
+  nf: number
+}
+
+export interface PpSnapshot {
+  levels: Array<PpScores & { level: Level }>
+  total: PpScores
+}
+
+export interface PpChartData {
+  nf: boolean
+  /** 当前模式的实际 PP，用于数值标注。 */
+  values: Record<Level, number>
+  /** 各级 PP 相对对应模式锚点 PP 的倍数；无效锚点不绘图。 */
+  ratios: Record<Level, number | null>
+  /** 全部与 NF 归一化后共用的三轴尺度。 */
+  scale: number
+}
+
 export interface LevelRating {
   level: Level
   /** 该级软实力，单级 100 尺度。 */
@@ -134,6 +154,66 @@ function topAverages(games: AnalysisGame[]): TopAverages {
     bvs: averageTop(games, (game) => game.bvs, false),
     stnb: averageTop(games, (game) => game.stnb, false),
   }
+}
+
+/** 三项分别取最优五局；不足五局沿用 Top5 补位，空样本自然为 0。 */
+function levelPp(games: AnalysisGame[], constant: number): number {
+  const averages = topAverages(games)
+  return averages.stnb * averages.bvs / averages.time / constant
+}
+
+/** 三级 PP 及其几何平均；全部列包含 NF，两个模式各自取 Top5。 */
+export function ppSnapshot(
+  games: AnalysisGame[],
+  constants: Record<Level, number>,
+  floors: Record<Level, number> = MIN_BV,
+): PpSnapshot {
+  const levels = LEVELS.map((level) => {
+    const rows = games.filter((game) => game.level === level && game.bv >= floors[level])
+    return {
+      level,
+      all: levelPp(rows, constants[level]),
+      nf: levelPp(rows.filter((game) => game.nf), constants[level]),
+    }
+  })
+  return {
+    levels,
+    total: {
+      all: Math.cbrt(levels.reduce((product, row) => product * row.all, 1)),
+      nf: Math.cbrt(levels.reduce((product, row) => product * row.nf, 1)),
+    },
+  }
+}
+
+export function ppChartData(
+  pp: PpSnapshot,
+  anchors: LsfAnchors,
+  constants: Record<Level, number>,
+  nf: boolean,
+): PpChartData {
+  const values: PpChartData['values'] = { b: 0, i: 0, e: 0 }
+  const ratios: PpChartData['ratios'] = { b: null, i: null, e: null }
+  let scale = 1
+  const selectedMode = nf ? 'nf' : 'std'
+  for (const level of LEVELS) {
+    const { all = 0, nf: nfScore = 0 } = pp.levels.find((row) => row.level === level) ?? {}
+    values[level] = nf ? nfScore : all
+    for (const [mode, score] of [['std', all], ['nf', nfScore]] as const) {
+      const time = anchors[anchorKey(mode, level, 't')]
+      const bvs = anchors[anchorKey(mode, level, 'b')]
+      const stnb = anchors[anchorKey(mode, level, 's')]
+      const constant = constants[level]
+      if (time === undefined || bvs === undefined || stnb === undefined ||
+          ![time, bvs, stnb, constant].every((value) => Number.isFinite(value) && value > 0)) continue
+      const reference = stnb * bvs / time / constant
+      if (!Number.isFinite(reference) || reference <= 0) continue
+      const value = score / reference
+      if (!Number.isFinite(value) || value < 0) continue
+      scale = Math.max(scale, value)
+      if (mode === selectedMode) ratios[level] = value
+    }
+  }
+  return { nf, values, ratios, scale }
 }
 
 /** 单项软实力：用时 A/V，3BVS V/A，STNB (V/A)^(1/1.7)。 */

@@ -3,6 +3,7 @@ import type { OverviewTabData } from '../../analysis-tab-data'
 import { dateColorStyle, medianOf } from '../../colors'
 import { LEVEL_LABELS } from '../../model'
 import { ratingOverviewHtml } from '../rating-view'
+import { renderPpChart } from '../pp-chart'
 import {
   bvFloorCheckbox,
   colorAttr,
@@ -12,7 +13,7 @@ import {
 
 const DAY_MS = 86_400_000
 
-/** 概览：定阶总览、今日成绩、三难度摘要、GC、活跃日历与最近 PB。 */
+/** 概览：定阶总览、今日成绩、三难度摘要、PP、GC、活跃日历与最近 PB。 */
 export function renderOverviewTab(data: OverviewTabData): string {
   const { recent, recentCount, lastWeek, activeDays, gamesLast30, summary, today } = data
   const now = data.now
@@ -58,6 +59,17 @@ export function renderOverviewTab(data: OverviewTabData): string {
       )
     })
     .join('')
+
+  const ppRows = [
+    ...data.pp.levels.map((row) => ({ label: `${row.level.toUpperCase()}PP`, ...row })),
+    { label: 'PPP', ...data.pp.total },
+  ].map((row) =>
+    '<tr>' +
+    `<td>${row.label}</td>` +
+    `<td class="num">${row.all.toFixed(3)}</td>` +
+    `<td class="num">${row.nf.toFixed(3)}</td>` +
+    '</tr>',
+  ).join('')
 
   const gc = data.gc
   const gcRows = gc
@@ -160,6 +172,18 @@ export function renderOverviewTab(data: OverviewTabData): string {
     '<thead><tr><th>难度</th><th class="num">局数</th><th class="num">PB</th><th class="num">3BV</th><th class="num">PB 3BVS</th><th class="num">Top5 均速</th><th class="num">NF 占比</th><th class="num">近 30 天</th></tr></thead>' +
     `<tbody>${summaryRows}</tbody>` +
     '</table>' +
+    '</div>' +
+
+    '<div class="card">' +
+    '<div class="card-head"><h2 class="card-title">PP</h2>' +
+    `<span class="muted" title="Time、3BVS、STNB 分别取最优五局；平均 STNB × 平均 3BVS ÷ 平均 Time ÷ 常数。遵循软件、时段筛选，不受只看 NF 影响。">3BV ≥ ${data.floorLabel}</span></div>` +
+    '<div class="pp-layout">' +
+    '<table class="data-table pp-table">' +
+    '<thead><tr><th>指标</th><th class="num">全部</th><th class="num">NF</th></tr></thead>' +
+    `<tbody>${ppRows}</tbody>` +
+    '</table>' +
+    renderPpChart(data.ppChart) +
+    '</div>' +
     '</div>' +
 
     '<div class="card">' +

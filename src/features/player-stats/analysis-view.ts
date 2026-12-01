@@ -21,6 +21,8 @@ import type {
   RankStat,
 } from './analysis-state'
 import { createEditorFocus } from './ui/editor-focus'
+import { fitPpChartLabels } from './ui/pp-chart'
+import { copyPpChartImage } from './ui/pp-chart-image'
 import { lsfDetailBody } from './ui/lsf-view'
 import { rangePanelHtml, rangeSelectHtml } from './ui/range-control'
 import { createSettingsPanel } from './ui/settings-panel'
@@ -110,6 +112,7 @@ export function createAnalysisView(options: AnalysisViewOptions = {}): AnalysisV
   let csvMode = snapshot.dataset.source === 'csv'
   /** 当前已渲染的页签数据，供复制与局部交互回查。 */
   let tabData: AnalysisTabData | null = null
+  let ppCopyPending = false
   configureColors(settings.colorThresholds)
   /** 只在快照修订变化时同步参数面板与色板，避免每次重绘覆盖输入。 */
   let settingsRevisionSeen = snapshot.settingsRevision
@@ -199,17 +202,45 @@ export function createAnalysisView(options: AnalysisViewOptions = {}): AnalysisV
   }
 
   const viewHost = el('div', 'analysis-view')
+  const ppLabelObserver = new ResizeObserver(([entry]) => {
+    if (entry) fitPpChartLabels(entry.target)
+  })
 
   /** 复制按钮的「复制 / 已复制 / 复制失败」反馈；节点被重新渲染替换后不再写旧反馈。 */
-  function copyFeedback(button: HTMLButtonElement, ok: boolean): void {
+  function copyFeedback(button: HTMLButtonElement, ok: boolean, label = '复制'): void {
     if (!button.isConnected) return
-    button.textContent = ok ? '已复制' : '复制失败'
+    const message = ok ? '已复制' : '复制失败'
+    button.textContent = message
     button.classList.toggle('copied', ok)
     window.setTimeout(() => {
-      if (!button.isConnected) return
-      button.textContent = '复制'
+      if (!button.isConnected || button.disabled || button.textContent !== message) return
+      button.textContent = label
       button.classList.remove('copied')
     }, 1200)
+  }
+
+  function syncPpCopyButton(): void {
+    const button = viewHost.querySelector<HTMLButtonElement>('button[data-copy-pp]')
+    if (!button) return
+    button.disabled = ppCopyPending
+    button.textContent = ppCopyPending ? '正在复制' : '复制图片'
+    button.classList.toggle('copied', false)
+  }
+
+  function copyPpImage(button: HTMLButtonElement): void {
+    if (ppCopyPending || tabData?.kind !== 'overview') return
+    const svg = viewHost.querySelector<SVGSVGElement>('svg.pp-cube')
+    if (!svg) return
+    const nf = tabData.ppChart.nf
+    const ppp = nf ? tabData.pp.total.nf : tabData.pp.total.all
+    ppCopyPending = true
+    syncPpCopyButton()
+    const finish = (ok: boolean): void => {
+      ppCopyPending = false
+      syncPpCopyButton()
+      copyFeedback(button, ok, '复制图片')
+    }
+    void copyPpChartImage(svg, ppp, nf).then(() => finish(true), () => finish(false))
   }
 
   /** 复制设置只有月均、年汇总两个范围；周复制内容固定，没有设置入口。 */
@@ -431,6 +462,7 @@ export function createAnalysisView(options: AnalysisViewOptions = {}): AnalysisV
     updateFilterAvailability()
     editorFocus.updateToolbar()
     if (!tabData) return
+    ppLabelObserver.disconnect()
     viewHost.innerHTML =
       tabData.kind === 'overview'
         ? renderOverviewTab(tabData)
@@ -447,6 +479,9 @@ export function createAnalysisView(options: AnalysisViewOptions = {}): AnalysisV
                   : tabData.kind === 'eff'
                     ? renderEffTab(tabData)
                     : renderMapTab(tabData)
+    const chart = viewHost.querySelector('svg.pp-cube')
+    if (chart) ppLabelObserver.observe(chart)
+    if (ppCopyPending) syncPpCopyButton()
   }
 
   function expandLsfDetail(id: string, open: boolean): void {
@@ -616,6 +651,11 @@ export function createAnalysisView(options: AnalysisViewOptions = {}): AnalysisV
       return
     }
     // 复制必须在周 / 月行展开之前处理，否则点击复制会顺带展开明细。
+    const ppCopyButton = target.closest<HTMLButtonElement>('button[data-copy-pp]')
+    if (ppCopyButton) {
+      copyPpImage(ppCopyButton)
+      return
+    }
     const copyButton = target.closest<HTMLButtonElement>('button[data-copy-kind]')
     if (copyButton) {
       const text = copyButtonText(copyButton)
@@ -739,6 +779,11 @@ export function createAnalysisView(options: AnalysisViewOptions = {}): AnalysisV
       return
     }
     const input = event.target as HTMLInputElement
+    if (input.matches('input[data-pp-nf]')) {
+      controller.updateTab({ ppNf: input.checked })
+      viewHost.querySelector<HTMLInputElement>('input[data-pp-nf]')?.focus({ preventScroll: true })
+      return
+    }
     const card = input.dataset.bvFloorCard
     if (isBvFloorCard(card)) {
       controller.updateSettings({ cardBvFloors: { [card]: input.checked } })
@@ -793,6 +838,7 @@ export function createAnalysisView(options: AnalysisViewOptions = {}): AnalysisV
 
   function destroy(): void {
     unsubscribe()
+    ppLabelObserver.disconnect()
     controller.destroy()
     editorFocus.destroy()
     settingsPanel.destroy()

@@ -40,6 +40,7 @@ import { WORKBOOK_ANCHORS } from './ratings'
 type MutableTabState = Omit<AnalysisTabState, 'lsfExpanded'> & { lsfExpanded: Set<string> }
 
 export interface AnalysisTabPatch {
+  ppNf?: boolean
   rankStat?: RankStat
   rankLevel?: Level
   rankLayout?: RankLayout
@@ -229,6 +230,7 @@ export function createAnalysisController(
   }
 
   function updateTab(patch: AnalysisTabPatch): void {
+    if (patch.ppNf !== undefined) state.tab.ppNf = patch.ppNf
     if (patch.rankStat !== undefined) state.tab.rankStat = patch.rankStat
     if (patch.rankLevel !== undefined) state.tab.rankLevel = patch.rankLevel
     if (patch.rankLayout !== undefined) state.tab.rankLayout = patch.rankLayout

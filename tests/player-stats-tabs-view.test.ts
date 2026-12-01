@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { todayCopyText } from '../src/features/player-stats/analysis'
+import { analyzeGames, todayCopyText } from '../src/features/player-stats/analysis'
 import { createAnalysisController } from '../src/features/player-stats/analysis-controller'
 import { tabDataFor, withTrendCopyFields } from '../src/features/player-stats/analysis-tab-data'
 import { DEFAULT_ANALYSIS_SETTINGS } from '../src/features/player-stats/analysis-settings'
@@ -20,6 +20,8 @@ import { renderOverviewTab } from '../src/features/player-stats/ui/tabs/overview
 import { renderPeriodTab } from '../src/features/player-stats/ui/tabs/period'
 import { renderRankTab } from '../src/features/player-stats/ui/tabs/rank'
 import { renderTrendTab } from '../src/features/player-stats/ui/tabs/trend'
+import { ppSnapshot } from '../src/features/player-stats/ratings'
+import { renderPpChart } from '../src/features/player-stats/ui/pp-chart'
 
 const NOW = new Date(2026, 10, 3, 12).getTime()
 
@@ -85,6 +87,65 @@ function snapshotFor(tab: AnalysisSnapshot['tab']['nav']): AnalysisSnapshot {
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
 describe('页签展示数据与渲染', () => {
+  it('相同三级比例投影为等边立方体，只画一个实体，空样本与无效锚点不画伪数据', () => {
+    const values = { b: 12.3456, i: 6.7891, e: 2.3456 }
+    const html = renderPpChart({ nf: false, values, ratios: { b: 1, i: 1, e: 1 }, scale: 1 })
+    expect(html.match(/<polygon /g)).toHaveLength(3)
+    const points = html.match(/pp-cube-left" points="([^"]+)"/)![1]!
+      .split(' ').map((point) => point.split(',').map(Number))
+    const base = Math.hypot(points[1]![0]! - points[0]![0]!, points[1]![1]! - points[0]![1]!)
+    const height = Math.hypot(points[2]![0]! - points[1]![0]!, points[2]![1]! - points[1]![1]!)
+    expect(base).toBeCloseTo(height, 2)
+    const swapped = renderPpChart({ nf: false, values, ratios: { b: 1, i: 0.5, e: 1 }, scale: 1 })
+      .match(/pp-cube-top" points="([^"]+)"/)![1]!.split(' ').map((point) => point.split(',').map(Number))
+    expect(Math.hypot(swapped[1]![0]! - swapped[0]![0]!, swapped[1]![1]! - swapped[0]![1]!)).toBeCloseTo(50, 2)
+    const invalid = renderPpChart({ nf: false, values, ratios: { b: null, i: 1, e: 1 }, scale: 1 })
+    expect(invalid).not.toContain('<polygon')
+    expect(invalid.match(/class="pp-axis-anchor"/g)).toHaveLength(2)
+    expect(invalid).toContain('锚点无效，无法绘图')
+    expect(invalid).toContain('12.346 (—)')
+    expect(invalid).not.toMatch(/NaN|Infinity/)
+  })
+
+  it('锚点沿各轴随统一尺度缩放，标签仍显示实际倍数', () => {
+    const html = renderPpChart({
+      nf: true, values: { b: 4, i: 2, e: 3 }, ratios: { b: 2, i: 0.5, e: 0.75 }, scale: 4,
+    })
+    const offset = 50 * Math.sqrt(3) / 4
+    const markers = [...html.matchAll(/class="pp-axis-anchor" cx="([^"]+)" cy="([^"]+)"/g)]
+    expect(markers.map((marker) => Number(marker[1]))).toEqual([180 - offset, 180 + offset, 180].map((x) => Number(x.toFixed(2))))
+    expect(markers.map((marker) => Number(marker[2]))).toEqual([140.5, 140.5, 103])
+    for (const multiple of ['2.00', '0.50', '0.75']) expect(html).toContain(`(${multiple}×)</text>`)
+  })
+
+  it.each(['site', 'csv'] as const)('%s 概览 PP 遵循时段、软件和下限，全部 / NF 两列不受公共 NF 开关影响', (source) => {
+    const settings = makeSettings()
+    const controller = createAnalysisController({
+      autoSiteAnchors: false, clock: () => NOW, loadSettings: () => settings, saveSettings: () => {},
+    })
+    const videos = [
+      video({ id: 1, right: 0 }),
+      video({ id: 2, timems: 10_000 }),
+      video({ id: 3, software: 'm', timems: 5000 }),
+      video({ id: 4, bv: 9, timems: 1000 }),
+      video({ id: 5, end_time: new Date(NOW - 40 * 86_400_000).toISOString(), timems: 1000 }),
+    ]
+    controller.setDataset({ source, identity: 'pp-test', contentVersion: 1, videos })
+    controller.setFilters({ software: 'e' })
+    controller.selectRangeKey('today', 'global')
+    const data = tabDataFor(controller.getSnapshot())
+    if (data.kind !== 'overview') throw new Error('Expected overview data')
+    const expected = analyzeGames(videos.slice(0, source === 'csv' ? 3 : 2), {}, 1)
+    expect(data.pp).toEqual(ppSnapshot(expected, settings.pppConsts, settings.bvFloors))
+    expect(data.pp.levels[0]!.all).toBeGreaterThan(data.pp.levels[0]!.nf)
+    controller.setFilters({ nfOnly: true })
+    const nf = tabDataFor(controller.getSnapshot())
+    if (nf.kind !== 'overview') throw new Error('Expected overview data')
+    expect(nf.pp).toEqual(data.pp)
+    expect(nf.summary[0]?.count).toBe(1)
+    controller.destroy()
+  })
+
   it('八个页签由快照生成并渲染，不读取存储或发起网络请求', () => {
     const getItem = vi.fn()
     const setItem = vi.fn()

@@ -1618,6 +1618,81 @@ button.cal-cell:focus-visible {
   background: var(--surface);
 }
 
+.pp-layout {
+  display: grid;
+  grid-template-columns: minmax(240px, 0.9fr) minmax(280px, 1.1fr);
+  gap: 16px;
+  align-items: center;
+  padding: 8px 16px 12px;
+}
+
+.pp-chart {
+  width: 100%;
+  max-width: 380px;
+  margin: 0 auto;
+  color: var(--muted);
+}
+
+.pp-chart-controls {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 12px;
+}
+
+.pp-cube {
+  display: block;
+  width: 100%;
+  height: 190px;
+}
+
+.pp-cube-axes {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1;
+  opacity: 0.5;
+}
+
+.pp-cube-hidden {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  opacity: 0.45;
+}
+
+.pp-cube-face {
+  fill: var(--accent);
+  stroke: var(--accent);
+  stroke-width: 1.3;
+}
+
+.pp-cube-top { fill-opacity: 0.08; }
+.pp-cube-left { fill-opacity: 0.14; }
+.pp-cube-right { fill-opacity: 0.22; }
+
+.pp-axis-anchor {
+  fill: var(--bg);
+  stroke: var(--fg);
+  stroke-width: 1.4;
+}
+
+.pp-axis-label {
+  fill: var(--fg);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.pp-axis-value,
+.pp-chart-empty {
+  fill: var(--muted);
+  font-size: 12px;
+}
+
+@media (max-width: 680px) {
+  .pp-layout { grid-template-columns: minmax(0, 1fr); }
+}
+
 .gc-total td {
   font-weight: 600;
   background: var(--surface);

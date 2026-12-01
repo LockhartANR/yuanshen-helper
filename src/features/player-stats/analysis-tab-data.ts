@@ -37,7 +37,7 @@ import type {
   WeekStat,
   YearStat,
 } from './analysis'
-import type { DateRange } from './analysis-range'
+import { inDateRange, type DateRange } from './analysis-range'
 import { parseDogTargets } from './analysis-settings'
 import type { AnalysisSettings } from './analysis-settings'
 import type {
@@ -50,8 +50,14 @@ import { lsfViewData } from './analysis-data'
 import type { LsfEvent, LsfHistory, LsfRange } from './lsf-history'
 import type { Level } from './model'
 import { LEVEL_LABELS, LEVELS, STNB_COEFFICIENT } from './model'
-import { ratingSnapshot } from './ratings'
-import type { RatingSnapshot } from './ratings'
+import {
+  ppChartData,
+  ppSnapshot,
+  ratingSnapshot,
+  type PpChartData,
+  type PpSnapshot,
+  type RatingSnapshot,
+} from './ratings'
 import {
   formatCopyMonth,
   monthCopyText,
@@ -79,6 +85,8 @@ export interface OverviewTabData {
   /** 今日复制文本按难度回查，点击时不再重新统计。 */
   todayCopies: Map<Level, string>
   rating: RatingSnapshot
+  pp: PpSnapshot
+  ppChart: PpChartData
   gc: GcStat[]
   calendar: ReturnType<typeof activityCalendar>
   floorLabel: string
@@ -216,6 +224,13 @@ function overviewTabData(snapshot: AnalysisSnapshot): OverviewTabData {
     settings.levelWeights,
     settings.bvFloors,
   )
+  // 两列独立统计，忽略公共 NF 开关，保留软件、时段与上游统计排除。
+  const software = snapshot.dataset.source === 'csv' ? 'all' : snapshot.filters.software
+  const ppGames = ratingGames.filter((game) =>
+    (software === 'all' || game.video.software === software) &&
+    inDateRange(game.date, snapshot.bounds),
+  )
+  const pp = ppSnapshot(ppGames, settings.pppConsts, settings.bvFloors)
   const todayCopies = new Map<Level, string>()
   for (const row of today) todayCopies.set(row.level, todayCopyText(row))
   return {
@@ -236,6 +251,8 @@ function overviewTabData(snapshot: AnalysisSnapshot): OverviewTabData {
     todayBvFloor: settings.cardBvFloors.today,
     todayCopies,
     rating,
+    pp,
+    ppChart: ppChartData(pp, settings.anchors, settings.pppConsts, snapshot.tab.ppNf),
     gc: gcStats(rangeGames),
     calendar: activityCalendar(games, now),
     floorLabel: floorLabel(snapshot),

@@ -40,7 +40,7 @@ export interface AnalysisSettings {
   cardBvFloors: Record<BvFloorCard, boolean>
   /** 29 档色板阈值。 */
   colorThresholds: number[]
-  /** T37 ppp 的归一化常数。 */
+  /** 概览 PP 与 T37 ppp 共用的归一化常数。 */
   pppConsts: Record<Level, number>
   /** 狗预测目标（逗号分隔）。 */
   dogTargetsE: string

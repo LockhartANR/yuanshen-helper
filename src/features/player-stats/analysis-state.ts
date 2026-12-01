@@ -58,6 +58,7 @@ export interface AnalysisRangeEditorState {
 /** 跨切页保留的展示状态；只存在本次视图会话。 */
 export interface AnalysisTabState {
   nav: AnalysisTab
+  ppNf: boolean
   rankStat: RankStat
   rankLevel: Level
   rankLayout: RankLayout
@@ -148,6 +149,7 @@ export interface AnalysisSettingsPatch {
 export function createInitialAnalysisTabState(): AnalysisTabState {
   return {
     nav: 'overview',
+    ppNf: false,
     rankStat: 'time',
     rankLevel: 'b',
     rankLayout: 'single',

@@ -12,6 +12,7 @@
     "verify": "npm run typecheck && npm run test && npm run build",
     "verify:minigame": "node tests/browser/minigame-export.mjs",
     "verify:player-cache": "node tests/browser/player-site-cache.mjs",
+    "verify:player-pp": "node tests/browser/player-pp.mjs",
     "verify:player": "node --import ./scripts/ts-resolve.mjs scripts/verify-player-stats.ts"
   },
   "dependencies": {

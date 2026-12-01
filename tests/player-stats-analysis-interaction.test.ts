@@ -2,6 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createAnalysisView } from '../src/features/player-stats/analysis-view'
 import type { AnalysisView } from '../src/features/player-stats/analysis-view'
 import type { Video } from '../src/features/player-stats/model'
+import { copyPpChartImage } from '../src/features/player-stats/ui/pp-chart-image'
+
+vi.mock('../src/features/player-stats/ui/pp-chart-image', () => ({ copyPpChartImage: vi.fn() }))
 
 // 替代节点与事件派发，直接驱动真实视图处理函数并检查渲染结果；不模拟浏览器布局。
 class TestElement {
@@ -30,6 +33,23 @@ class TestElement {
       input.checked = match[2]!.includes(' checked')
       this.append(input)
     }
+    for (const match of value.matchAll(/<input[^>]*data-pp-nf([^>]*)>/g)) {
+      const input = new TestElement('input')
+      input.dataset.ppNf = ''
+      input.checked = match[1]!.includes(' checked')
+      this.append(input)
+    }
+    if (value.includes('data-copy-pp')) {
+      const button = new TestElement('button')
+      button.dataset.copyPp = ''
+      button.textContent = '复制图片'
+      this.append(button)
+    }
+    if (value.includes('<svg class="pp-cube"')) {
+      const svg = new TestElement('svg')
+      svg.className = 'pp-cube'
+      this.append(svg)
+    }
     for (const match of value.matchAll(/<div[^>]*data-range-panel="([^"]+)"[^>]*>([\s\S]*?)<\/div>/g)) {
       const panel = new TestElement('div')
       panel.dataset.rangePanel = match[1]!
@@ -54,6 +74,7 @@ class TestElement {
   }
   value = ''
   checked = false
+  disabled = false
   style = { setProperty: vi.fn(), position: '', opacity: '' }
   /** 复制反馈只写给仍连接在文档中的按钮；测试默认视为已连接。 */
   isConnected = true
@@ -81,6 +102,8 @@ class TestElement {
   }
   matches(selector: string): boolean {
     if (/^\w+$/.test(selector)) return this.tag === selector
+    const taggedClass = /^(\w+)\.([\w-]+)$/.exec(selector)
+    if (taggedClass) return this.tag === taggedClass[1] && this.classList.contains(taggedClass[2]!)
     const match = /^(\w+)?\[([^=\]]+)(?:="([^"]*)")?\]$/.exec(selector)
     return !!match && (!match[1] || match[1] === this.tag) && this.getAttribute(match[2]!) !== null &&
       (match[3] === undefined || this.getAttribute(match[2]!) === match[3])
@@ -157,6 +180,7 @@ function applyDraft(start: string, end: string, owner = 'lsf'): void {
 }
 
 beforeEach(() => {
+  vi.mocked(copyPpChartImage).mockReset().mockResolvedValue(undefined)
   vi.spyOn(Date, 'now').mockReturnValue(NOW)
   writeText = vi.fn().mockResolvedValue(undefined)
   vi.stubGlobal('navigator', { clipboard: { writeText } })
@@ -185,6 +209,47 @@ beforeEach(() => {
   root = view.root as unknown as TestElement
 })
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })
+
+describe('PP 图形切换', () => {
+  const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
+
+  it('复制中重绘仍阻止重复提交，完成后不把旧成功反馈写给新按钮，失败允许重试', async () => {
+    const feedbackTimers: Array<() => void> = []
+    vi.stubGlobal('window', {
+      ...window,
+      setTimeout: (handler: () => void) => { feedbackTimers.push(handler); return 0 },
+    })
+    let complete!: () => void
+    vi.mocked(copyPpChartImage).mockImplementationOnce(() => new Promise((resolve) => { complete = resolve }))
+    const host = findClass('analysis-view')
+    const oldButton = host.querySelector('button[data-copy-pp]')!
+    host.emit('click', oldButton)
+    expect(oldButton.disabled).toBe(true)
+    const toggle = host.querySelector('input[data-pp-nf]')!
+    toggle.checked = true
+    root.emit('change', toggle)
+    oldButton.isConnected = false
+    const current = host.querySelector('button[data-copy-pp]')!
+    expect(current.disabled).toBe(true)
+    host.emit('click', current)
+    expect(copyPpChartImage).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(copyPpChartImage).mock.calls[0]![2]).toBe(false)
+    complete()
+    await flush()
+    expect(current.disabled).toBe(false)
+    expect(current.textContent).toBe('复制图片')
+    vi.mocked(copyPpChartImage).mockRejectedValueOnce(new Error('denied'))
+    host.emit('click', current)
+    await flush()
+    expect(current.textContent).toBe('复制失败')
+    expect(current.disabled).toBe(false)
+    host.emit('click', current)
+    for (const timer of feedbackTimers) timer()
+    expect(current.textContent).toBe('正在复制')
+    await flush()
+    expect(current.textContent).toBe('已复制')
+  })
+})
 
 describe('时段编辑切页', () => {
   it('参数展开时定位编辑区，收起后恢复入口与吸顶', () => {
