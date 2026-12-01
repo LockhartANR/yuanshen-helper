@@ -119,7 +119,6 @@ export interface MonthStat {
   key: string
   days: number
   count: number
-  hasScores: boolean
   avgTime: number
   medianTime: number
   avgBv: number
@@ -472,26 +471,10 @@ export const MONTH_BVS_TIERS: Record<Level, number[]> = {
   e: [3.2, 3.3, 3.4, 3.5, 3.6, 3.7, 3.8, 3.9, 4],
 }
 
-export function monthStats(
-  games: AnalysisGame[],
-  level: Level,
-  allGames: AnalysisGame[] = games,
-): MonthStat[] {
+export function monthStats(games: AnalysisGame[], level: Level): MonthStat[] {
   const rows = games.filter((game) => game.level === level && game.date > 0)
-  const allRows = allGames.filter((game) => game.level === level && game.date > 0)
-  if (allRows.length === 0) return []
-  const counts = new Map<string, number>()
+  if (rows.length === 0) return []
   const activeDays = new Map<string, Set<string>>()
-  for (const game of allGames) {
-    if (game.level !== level || game.date <= 0) continue
-    const date = new Date(game.date)
-    const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
-    counts.set(key, (counts.get(key) ?? 0) + 1)
-    const dayKey = `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`
-    const days = activeDays.get(key)
-    if (days) days.add(dayKey)
-    else activeDays.set(key, new Set([dayKey]))
-  }
 
   const makeRank = (pick: (game: AnalysisGame) => number, ascending: boolean): Map<number, number> => {
     const sorted = [...rows].sort((a, b) => (ascending ? pick(a) - pick(b) : pick(b) - pick(a)))
@@ -506,18 +489,20 @@ export function monthStats(
   ]
 
   const groups = new Map<string, AnalysisGame[]>()
-  let earliest = allRows[0]!.date
-  let latest = allRows[0]!.date
-  for (const game of allRows) {
+  let earliest = rows[0]!.date
+  let latest = rows[0]!.date
+  for (const game of rows) {
     if (game.date < earliest) earliest = game.date
     if (game.date > latest) latest = game.date
-  }
-  for (const game of rows) {
     const date = new Date(game.date)
     const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
     const bucket = groups.get(key)
     if (bucket) bucket.push(game)
     else groups.set(key, [game])
+    const dayKey = `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`
+    const days = activeDays.get(key)
+    if (days) days.add(dayKey)
+    else activeDays.set(key, new Set([dayKey]))
   }
 
   // 从最早录像所在月，一直补到最晚录像所在月，再倒序（最新在上）。
@@ -539,19 +524,18 @@ export function monthStats(
 
   return keys.map((key) => {
     const monthRows = groups.get(key) ?? []
-    const totalCount = counts.get(key) ?? 0
+    const totalCount = monthRows.length
     const days = activeDays.get(key)?.size ?? 0
     if (totalCount === 0) {
       return {
         key,
         days,
         count: 0,
-        hasScores: false,
-      hasCl: false,
-      hasCe: false,
-      hasOp: false,
-      hasIs: false,
-      hasPath: false,
+        hasCl: false,
+        hasCe: false,
+        hasOp: false,
+        hasIs: false,
+        hasPath: false,
         avgTime: 0,
         medianTime: 0,
         avgBv: 0,
@@ -590,7 +574,6 @@ export function monthStats(
       key,
       days,
       count: totalCount,
-      hasScores: monthRows.length > 0,
       hasCl: monthRows.some((game) => game.hasCl),
       hasCe: monthRows.some((game) => game.hasCe),
       hasOp: monthRows.some((game) => game.hasOp),
@@ -933,7 +916,6 @@ export function rangeStats(games: AnalysisGame[], level: Level): RangeStat[] {
 export interface YearStat {
   year: number
   count: number
-  hasScores: boolean
   avgTime: number
   avgBv: number
   avgBvs: number
@@ -948,11 +930,7 @@ export interface YearStat {
 }
 
 /** 年汇总：按年聚合当前难度。 */
-export function yearStats(
-  games: AnalysisGame[],
-  level: Level,
-  allGames: AnalysisGame[] = games,
-): YearStat[] {
+export function yearStats(games: AnalysisGame[], level: Level): YearStat[] {
   const rows = games.filter((game) => game.level === level && game.date > 0)
   const groups = new Map<number, AnalysisGame[]>()
   for (const game of rows) {
@@ -961,19 +939,10 @@ export function yearStats(
     if (bucket) bucket.push(game)
     else groups.set(year, [game])
   }
-  const counts = new Map<number, number>()
-  for (const game of allGames) {
-    if (game.level !== level || game.date <= 0) continue
-    const year = new Date(game.date).getFullYear()
-    counts.set(year, (counts.get(year) ?? 0) + 1)
-  }
-  const years = [...new Set([...groups.keys(), ...counts.keys()])].sort((a, b) => b - a)
-  return years.map((year) => {
-    const yearRows = groups.get(year) ?? []
+  return [...groups.entries()].sort(([a], [b]) => b - a).map(([year, yearRows]) => {
     return {
       year,
-      count: counts.get(year) ?? yearRows.length,
-      hasScores: yearRows.length > 0,
+      count: yearRows.length,
       hasCl: yearRows.some((game) => game.hasCl),
       hasCe: yearRows.some((game) => game.hasCe),
       hasPath: yearRows.some((game) => game.hasPath),

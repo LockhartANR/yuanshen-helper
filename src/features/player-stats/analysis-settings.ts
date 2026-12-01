@@ -5,6 +5,13 @@ import { WORKBOOK_ANCHORS, WORKBOOK_LEVEL_WEIGHTS, WORKBOOK_SOFT_WEIGHTS } from 
 import { normalizeMonthCopyFields, normalizeYearCopyFields } from './trend-copy'
 import type { MonthCopyField, YearCopyField } from './trend-copy'
 
+export const BV_FLOOR_CARDS = ['today', 'week', 'month', 'year-b', 'year-i', 'year-e'] as const
+export type BvFloorCard = typeof BV_FLOOR_CARDS[number]
+
+export function isBvFloorCard(value: unknown): value is BvFloorCard {
+  return BV_FLOOR_CARDS.some((card) => card === value)
+}
+
 export interface AnalysisSettings {
   /** 当前使用的锚点来源。 */
   anchorMode: 'workbook' | 'site'
@@ -29,6 +36,8 @@ export interface AnalysisSettings {
   t37Pads: Record<Level, number>
   /** 各级别前端成绩 / LSF 的最低 3BV。 */
   bvFloors: Record<Level, number>
+  /** 今日与趋势卡片是否应用各级 3BV 下限；每卡独立保存。 */
+  cardBvFloors: Record<BvFloorCard, boolean>
   /** 29 档色板阈值。 */
   colorThresholds: number[]
   /** T37 ppp 的归一化常数。 */
@@ -59,6 +68,7 @@ export const DEFAULT_ANALYSIS_SETTINGS: AnalysisSettings = {
   t37Slots: { b: 20, i: 12, e: 5 },
   t37Pads: { b: 10, i: 30, e: 99 },
   bvFloors: { b: 10, i: 30, e: 100 },
+  cardBvFloors: { today: false, week: true, month: true, 'year-b': true, 'year-i': true, 'year-e': true },
   colorThresholds: [...DEFAULT_COLOR_THRESHOLDS],
   pppConsts: {
     b: 69.69099147046637,
@@ -86,6 +96,16 @@ function clampInt(value: unknown, min: number, max: number, fallback: number): n
 function positive(value: unknown, fallback: number): number {
   const parsed = typeof value === 'number' ? value : Number(value)
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback
+}
+
+function normalizeCardBvFloors(value: unknown): AnalysisSettings['cardBvFloors'] {
+  const result = { ...DEFAULT_ANALYSIS_SETTINGS.cardBvFloors }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return result
+  for (const card of BV_FLOOR_CARDS) {
+    const enabled: unknown = Reflect.get(value, card)
+    if (typeof enabled === 'boolean') result[card] = enabled
+  }
+  return result
 }
 
 export function loadAnalysisSettings(): AnalysisSettings {
@@ -149,6 +169,7 @@ export function loadAnalysisSettings(): AnalysisSettings {
         i: clampInt(floors.i, 1, 300, DEFAULT_ANALYSIS_SETTINGS.bvFloors.i),
         e: clampInt(floors.e, 1, 300, DEFAULT_ANALYSIS_SETTINGS.bvFloors.e),
       },
+      cardBvFloors: normalizeCardBvFloors(value.cardBvFloors),
       colorThresholds:
         Array.isArray(value.colorThresholds) &&
         value.colorThresholds.length === DEFAULT_COLOR_THRESHOLDS.length &&

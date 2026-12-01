@@ -1,6 +1,6 @@
 import type { AnalysisGame, PeriodMode, TodayStat } from './analysis'
 import type { CustomRange, DateRange, RangeKey } from './analysis-range'
-import type { AnalysisSettings } from './analysis-settings'
+import type { AnalysisSettings, BvFloorCard } from './analysis-settings'
 import type { LsfHistory } from './lsf-history'
 import type { DatasetSnapshot, Level } from './model'
 import type { LsfAnchors, LsfMetric } from './ratings'
@@ -92,6 +92,8 @@ export interface AnalysisAnchorsState {
 export interface AnalysisDataSnapshot {
   games: AnalysisGame[]
   rangeGames: AnalysisGame[]
+  /** 应用软件 / NF / 时段筛选，但不套用可配置的 3BV 下限。 */
+  unflooredGames: AnalysisGame[]
   ratingGames: AnalysisGame[]
   today: TodayStat[]
   history: LsfHistory
@@ -132,6 +134,7 @@ export interface AnalysisSettingsPatch {
   t37Slots?: Partial<Record<Level, number>>
   t37Pads?: Partial<Record<Level, number>>
   bvFloors?: Partial<Record<Level, number>>
+  cardBvFloors?: Partial<Record<BvFloorCard, boolean>>
   pppConsts?: Partial<Record<Level, number>>
   colorThresholds?: number[]
   dogTargetsE?: string

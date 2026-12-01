@@ -2,9 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { MonthStat, WeekLevelDetail, WeekStat, YearStat } from '../src/features/player-stats/analysis'
 import {
   analyzeGames,
-  monthStats,
   weekStats,
-  yearStats,
 } from '../src/features/player-stats/analysis'
 import type { Video } from '../src/features/player-stats/model'
 import {
@@ -40,7 +38,6 @@ function month(overrides: Partial<MonthStat> = {}): MonthStat {
     key: '2026-10',
     days: 20,
     count: 1200,
-    hasScores: true,
     hasCl: true,
     hasCe: true,
     hasOp: true,
@@ -61,7 +58,6 @@ function year(overrides: Partial<YearStat> = {}): YearStat {
   return {
     year: 2026,
     count: 12345,
-    hasScores: true,
     hasCl: true,
     hasCe: true,
     hasPath: true,
@@ -172,14 +168,11 @@ describe('月均复制文本', () => {
     expect(lines[5]).toBe('1/破率 — | 新 PB 0')
   })
 
-  it('没有达标成绩时第三行和所有附加指标使用 —', () => {
+  it('空月份的平均和所有附加指标使用 —', () => {
     const row = month({
-      hasScores: false,
-      hasCl: false,
-      hasCe: false,
-      hasOp: false,
-      hasIs: false,
-      hasPath: false,
+      count: 0,
+      days: 0,
+      gamesPerDay: 0,
     })
     const fields = [
       'medianTime',
@@ -227,7 +220,7 @@ describe('年汇总复制文本', () => {
     expect(lines[3]).toBe('cl/s 4.56 | ce/s 3.45 | 移速 18.9')
   })
 
-  it('缺失字段、零值和没有达标成绩时输出 —', () => {
+  it('缺失字段输出 —，真实零值保留', () => {
     const missing = yearCopyText(year({ hasCl: false, hasCe: false, hasPath: false }), 'b', [
       'cls',
       'ces',
@@ -235,49 +228,7 @@ describe('年汇总复制文本', () => {
     ]).split('\n')
     expect(missing[3]).toBe('cl/s — | ce/s — | 移速 —')
 
-    const blank = yearCopyText(year({ hasScores: false }), 'b', ['cls']).split('\n')
-    expect(blank[1]).toBe('Games 12345 | 新 PB —')
-    expect(blank[2]).toBe('Avg T — | B — | S — | 3BV —')
-    expect(blank[3]).toBe('cl/s —')
-
     expect(yearCopyText(year({ pbCount: 0 }), 'e', []).split('\n')[1]).toBe('Games 12345 | 新 PB 0')
-  })
-})
-
-describe('复制与统计口径一致', () => {
-  it('月年局数含低于下限的局，成绩指标只取达标局', () => {
-    const videos = [
-      video({ id: 1, bv: 20, timems: 5000, end_time: '2025-01-10T00:00:00.000Z' }),
-      video({ id: 2, bv: 5, timems: 1000, end_time: '2025-01-11T00:00:00.000Z' }),
-    ]
-    const games = analyzeGames(videos)
-    const all = analyzeGames(videos, {}, 2)
-    const row = monthStats(games, 'b', all)[0]!
-    const lines = monthCopyText(row, 'b', []).split('\n')
-    expect(lines[1]).toBe('Games 2 | 活跃 2 天 | 日均 1.0')
-    expect(lines[2]).toBe(
-      `Avg T 5.000 | B 4.000 | S ${row.avgStnb.toFixed(1)} | 3BV 20.0`,
-    )
-    const yearRow = yearStats(games, 'b', all)[0]!
-    expect(yearCopyText(yearRow, 'b', []).split('\n')[1]).toBe('Games 2 | 新 PB 1')
-  })
-
-  it('整月 / 整年只有低于下限的局时仍可复制，平均成绩占位', () => {
-    const videos = [video({ id: 1, bv: 5, timems: 1000, end_time: '2025-01-10T00:00:00.000Z' })]
-    const games = analyzeGames(videos)
-    const all = analyzeGames(videos, {}, 2)
-    const monthRow = monthStats(games, 'b', all)[0]!
-    const monthLines = monthCopyText(monthRow, 'b', ['medianTime', 'pbCount']).split('\n')
-    expect(monthLines[1]).toBe('Games 1 | 活跃 1 天 | 日均 1.0')
-    expect(monthLines[2]).toBe('Avg T — | B — | S — | 3BV —')
-    expect(monthLines[3]).toBe('Median T —')
-    expect(monthLines[4]).toBe('新 PB —')
-
-    const yearRow = yearStats(games, 'b', all)[0]!
-    const yearLines = yearCopyText(yearRow, 'b', ['cls']).split('\n')
-    expect(yearLines[1]).toBe('Games 1 | 新 PB —')
-    expect(yearLines[2]).toBe('Avg T — | B — | S — | 3BV —')
-    expect(yearLines[3]).toBe('cl/s —')
   })
 })
 

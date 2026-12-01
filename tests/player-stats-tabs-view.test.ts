@@ -5,6 +5,7 @@ import { tabDataFor, withTrendCopyFields } from '../src/features/player-stats/an
 import { DEFAULT_ANALYSIS_SETTINGS } from '../src/features/player-stats/analysis-settings'
 import type { AnalysisSettings } from '../src/features/player-stats/analysis-settings'
 import type { AnalysisSnapshot } from '../src/features/player-stats/analysis-state'
+import type { TrendTabData } from '../src/features/player-stats/analysis-tab-data'
 import type { Video } from '../src/features/player-stats/model'
 import {
   monthCopyText,
@@ -230,5 +231,86 @@ describe('页签展示数据与渲染', () => {
     expect(next.monthPreview.text).toBe(
       monthCopyText(month, data.monthLevel, settings.monthCopyFields),
     )
+  })
+
+  it.each(['site', 'csv'] as const)('%s 趋势五张卡片独立应用下限，局数、均值与复制采用相同样本（含 3BV=1 和临界值）', (source) => {
+    const controller = createAnalysisController({
+      autoSiteAnchors: false, clock: () => NOW, loadSettings: makeSettings, saveSettings: () => {},
+    })
+    controller.setDataset({ source, identity: 'card-test', contentVersion: 1, videos: [
+      video({ id: 1, bv: 1, timems: 1000 }),
+      video({ id: 2, bv: 10, timems: 10_000 }),
+      video({ id: 3, level: 'i', bv: 29, timems: 20_000 }),
+      video({ id: 4, level: 'i', bv: 30, timems: 30_000 }),
+      video({ id: 5, level: 'e', bv: 99, timems: 50_000 }),
+      video({ id: 6, level: 'e', bv: 100, timems: 60_000 }),
+    ] })
+    controller.selectTab('trend')
+    const read = (): TrendTabData => {
+      const data = tabDataFor(controller.getSnapshot())
+      if (data.kind !== 'trend') throw new Error('Expected trend data')
+      return data
+    }
+    const first = read()
+    expect(first.weeks[0]?.week.count).toBe(3)
+    expect(first.months[0]).toMatchObject({ count: 1, avgTime: 60 })
+    expect(renderTrendTab(first).match(/data-bv-floor-card=/g)).toHaveLength(5)
+
+    controller.updateSettings({ cardBvFloors: { week: false } })
+    const week = read()
+    expect(week.weeks[0]?.week.count).toBe(6)
+    expect(week.weekCopies).not.toEqual(first.weekCopies)
+    expect(week.months).toEqual(first.months)
+    expect(week.years).toEqual(first.years)
+
+    controller.updateSettings({ cardBvFloors: { month: false } })
+    const month = read()
+    expect(month.months[0]).toMatchObject({ count: 2, avgTime: 55 })
+    expect(month.monthCopies.get('2026-11')).toBe(monthCopyText(month.months[0]!, 'e', []))
+    expect(month.monthPreview.text).toBe(month.monthCopies.get('2026-11'))
+    expect(month.years).toEqual(first.years)
+    expect(month.weeks).toEqual(week.weeks)
+
+    for (const level of ['b', 'i', 'e'] as const) {
+      const before = read()
+      controller.updateSettings({ cardBvFloors: { [`year-${level}`]: false } })
+      const next = read()
+      expect(next.years[level][0]?.count).toBe(2)
+      expect(next.yearCopies[level].get('2026')).toBe(yearCopyText(next.years[level][0]!, level, []))
+      for (const other of ['b', 'i', 'e'] as const) {
+        if (other !== level) expect(next.years[other]).toEqual(before.years[other])
+      }
+    }
+    // 开关关闭后仍遵守公共筛选，今日的独立样本与概览 T37 不受趋势开关影响。
+    controller.setFilters({ nfOnly: true })
+    expect(read().weeks).toEqual([])
+    expect(read().months).toEqual([])
+    controller.selectTab('overview')
+    const overview = tabDataFor(controller.getSnapshot())
+    if (overview.kind !== 'overview') throw new Error('Expected overview data')
+    expect(overview.today.find((row) => row.level === 'b')?.count).toBe(2)
+    expect(overview.lastWeek?.count).toBe(0)
+    controller.destroy()
+  })
+
+  it('过滤后没有成绩时，今日和趋势卡片仍可取消下限', () => {
+    const settings = makeSettings()
+    settings.bvFloors = { b: 300, i: 300, e: 300 }
+    settings.cardBvFloors.today = true
+    const controller = createAnalysisController({
+      autoSiteAnchors: false, clock: () => NOW, loadSettings: () => settings, saveSettings: () => {},
+    })
+    controller.setDataset({ source: 'site', identity: 'empty-card', contentVersion: 1, videos: sampleVideos() })
+    const overview = tabDataFor(controller.getSnapshot())
+    if (overview.kind !== 'overview') throw new Error('Expected overview data')
+    const html = renderOverviewTab(overview)
+    expect(html).toContain('今日暂无成绩')
+    expect(html).toContain('data-bv-floor-card="today" checked')
+    controller.selectTab('trend')
+    const trend = tabDataFor(controller.getSnapshot())
+    if (trend.kind !== 'trend') throw new Error('Expected trend data')
+    expect(trend.months).toEqual([])
+    expect(renderTrendTab(trend).match(/data-bv-floor-card="[^"]+" checked/g)).toHaveLength(5)
+    controller.destroy()
   })
 })

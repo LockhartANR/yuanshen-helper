@@ -91,6 +91,21 @@ describe('分析参数', () => {
     expect(loaded.rankLimit).toBe(77)
     expect(loaded.monthCopyFields).toEqual([])
     expect(loaded.yearCopyFields).toEqual([])
+    expect(loaded.cardBvFloors).toEqual(DEFAULT_ANALYSIS_SETTINGS.cardBvFloors)
+  })
+
+  it('卡片下限开关独立保存，只接受布尔值并补齐旧存档', () => {
+    storage.set('analysisSettings', JSON.stringify({
+      cardBvFloors: { today: true, week: false, month: 'false', 'year-b': false, 'year-i': 0, extra: true },
+    }))
+    const loaded = loadAnalysisSettings()
+    expect(loaded.cardBvFloors).toEqual({
+      today: true, week: false, month: true, 'year-b': false, 'year-i': true, 'year-e': true,
+    })
+    saveAnalysisSettings(loaded)
+    expect(loadAnalysisSettings().cardBvFloors).toEqual(loaded.cardBvFloors)
+    storage.set('analysisSettings', JSON.stringify({ cardBvFloors: [] }))
+    expect(loadAnalysisSettings().cardBvFloors).toEqual(DEFAULT_ANALYSIS_SETTINGS.cardBvFloors)
   })
 
   it('月均与年汇总复制选项独立保存', () => {

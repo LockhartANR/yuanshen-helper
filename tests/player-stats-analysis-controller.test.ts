@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { analyzeGames, applyBvFloors, monthStats, todayStats } from '../src/features/player-stats/analysis'
+import { analyzeGames, applyBvFloors, todayStats } from '../src/features/player-stats/analysis'
 import { createAnalysisController } from '../src/features/player-stats/analysis-controller'
 import { createAnalysisDataProvider } from '../src/features/player-stats/analysis-data'
 import { inDateRange, resolveRange } from '../src/features/player-stats/analysis-range'
@@ -138,6 +138,32 @@ describe('统计派生与缓存', () => {
     expect(changed.games).not.toBe(first.games)
   })
 
+  it('今日下限与参数联动，卡片开关不重建普通统计或梁山分历史', () => {
+    const { controller, saveSettings } = harness()
+    controller.setDataset(dataset(sampleVideos()))
+    const first = controller.getSnapshot().data
+    expect(first.today.find((row) => row.level === 'b')?.count).toBe(2)
+    controller.updateSettings({ cardBvFloors: { today: true } })
+    const enabled = controller.getSnapshot().data
+    expect(enabled.today.find((row) => row.level === 'b')?.count).toBe(1)
+    expect(enabled.games).toBe(first.games)
+    expect(enabled.unflooredGames).toBe(first.unflooredGames)
+    expect(enabled.history).toBe(first.history)
+    expect(saveSettings).toHaveBeenLastCalledWith(expect.objectContaining({
+      cardBvFloors: { ...DEFAULT_ANALYSIS_SETTINGS.cardBvFloors, today: true },
+    }))
+    controller.updateSettings({ cardBvFloors: { month: false, 'year-b': false } })
+    expect(controller.getSnapshot().data.today).toBe(enabled.today)
+    expect(controller.getSnapshot().data.history).toBe(first.history)
+    controller.updateSettings({ bvFloors: { b: 21 } })
+    expect(controller.getSnapshot().data.today.find((row) => row.level === 'b')?.count).toBe(0)
+    controller.updateSettings({ cardBvFloors: { today: false } })
+    expect(controller.getSnapshot().data.today.find((row) => row.level === 'b')?.count).toBe(2)
+    controller.resetSettings()
+    expect(controller.getSnapshot().settings.cardBvFloors).toEqual(DEFAULT_ANALYSIS_SETTINGS.cardBvFloors)
+    controller.destroy()
+  })
+
   it('各数据集保留独立口径，PB、今日、月年、评分与既有链路一致', () => {
     const provider = createAnalysisDataProvider()
     const settings = makeSettings()
@@ -166,10 +192,6 @@ describe('统计派生与缓存', () => {
     expect(data.rangeGames).toEqual(expectedRangeGames)
     expect(data.ratingGames).toEqual(expectedRating)
     expect(data.today).toEqual(todayStats(expectedRating, NOW))
-
-    const months = monthStats(data.games, 'e', data.rangeGames)
-    const again = monthStats(expectedGames, 'e', expectedRangeGames)
-    expect(months).toEqual(again)
 
     const rating = ratingSnapshot(
       data.ratingGames,

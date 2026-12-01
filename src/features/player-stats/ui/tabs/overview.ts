@@ -4,6 +4,7 @@ import { dateColorStyle, medianOf } from '../../colors'
 import { LEVEL_LABELS } from '../../model'
 import { ratingOverviewHtml } from '../rating-view'
 import {
+  bvFloorCheckbox,
   colorAttr,
   formatTime,
   videoLink,
@@ -144,7 +145,8 @@ export function renderOverviewTab(data: OverviewTabData): string {
     '</div>' +
 
     '<div class="card">' +
-    '<div class="card-head"><h2 class="card-title">今日成绩</h2></div>' +
+    '<div class="card-head bv-floor-head"><h2 class="card-title">今日成绩</h2>' +
+    bvFloorCheckbox('today', data.todayBvFloor) + '</div>' +
     (today.some((row) => row.count > 0) ?
     '<div class="table-scroll"><table class="data-table summary-table today-table">' +
     '<thead><tr><th>难度</th><th class="num">总局数</th><th class="num">Best Time</th><th class="num">Best 3BVS</th><th class="num">Best STNB</th><th class="num">Avg Time</th><th class="num">Avg 3BVS</th><th class="num">Avg STNB</th><th class="num">Avg 3BV</th><th class="copy-cell"></th></tr></thead>' +

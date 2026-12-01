@@ -9,8 +9,13 @@ import {
   validateCustomRange,
 } from './analysis-range'
 import type { CustomRange, CustomValidation, RangeKey } from './analysis-range'
-import { DEFAULT_ANALYSIS_SETTINGS, loadAnalysisSettings, saveAnalysisSettings } from './analysis-settings'
-import type { AnalysisSettings } from './analysis-settings'
+import {
+  BV_FLOOR_CARDS,
+  DEFAULT_ANALYSIS_SETTINGS,
+  loadAnalysisSettings,
+  saveAnalysisSettings,
+  type AnalysisSettings,
+} from './analysis-settings'
 import type {
   AnalysisAppliedRange,
   AnalysisFilterState,
@@ -360,6 +365,14 @@ export function createAnalysisController(
         if (value === undefined) continue
         if (!Number.isFinite(value) || value <= 0) continue
         next.pppConsts[level] = value
+        contentChanged = true
+      }
+    }
+    if (patch.cardBvFloors) {
+      for (const card of BV_FLOOR_CARDS) {
+        const enabled = patch.cardBvFloors[card]
+        if (typeof enabled !== 'boolean') continue
+        next.cardBvFloors[card] = enabled
         contentChanged = true
       }
     }

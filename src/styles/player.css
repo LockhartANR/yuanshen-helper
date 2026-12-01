@@ -1754,6 +1754,15 @@ button.cal-cell:focus-visible {
   align-items: center;
 }
 
+.bv-floor-head {
+  flex-wrap: wrap;
+}
+
+.bv-floor-check {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
 .dist-grid {
   display: grid;
   gap: 16px;

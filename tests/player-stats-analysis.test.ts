@@ -573,22 +573,6 @@ describe('年汇总与 GC 指标', () => {
 })
 
 describe('局数口径', () => {
-  it('月 / 年局数包含 3BV<10，但不参与平均', () => {
-    const videos = [
-      video({ id: 1, bv: 20, timems: 5000, end_time: '2025-01-10T00:00:00.000Z' }),
-      video({ id: 2, bv: 20, timems: 6000, end_time: '2025-01-20T00:00:00.000Z' }),
-      video({ id: 3, bv: 5, timems: 1000, end_time: '2025-01-15T00:00:00.000Z' }),
-    ]
-    const games = analyzeGames(videos)
-    const all = analyzeGames(videos, {}, 2)
-    const month = monthStats(games, 'b', all)[0]
-    expect(month?.days).toBe(3)
-    expect(month?.count).toBe(3)
-    expect(month?.hasScores).toBe(true)
-    expect(month?.avgTime).toBeCloseTo(5.5)
-    expect(yearStats(games, 'b', all)[0]?.count).toBe(3)
-  })
-
   it('结束时间为空时回退上传时间', () => {
     const games = analyzeGames([
       video({
@@ -599,20 +583,12 @@ describe('局数口径', () => {
     expect(games[0]?.date).toBe(Date.parse('2025-03-04T00:00:00.000Z'))
   })
 
-  it('整月只有 3BV<10 时保留局数但不产出平均', () => {    const videos = [video({ id: 1, bv: 5, timems: 1000, end_time: '2025-01-15T00:00:00.000Z' })]
-    const all = analyzeGames(videos, {}, 2)
-    const month = monthStats(analyzeGames(videos), 'b', all)[0]
-    expect(month?.count).toBe(1)
-    expect(month?.hasScores).toBe(false)
-    expect(yearStats(analyzeGames(videos), 'b', all)[0]?.hasScores).toBe(false)
-  })
-
   it('月表用时分档和 3BVS 分档都按有效局数占比', () => {
     const videos = [
       video({ id: 1, bv: 10, timems: 2000, end_time: '2025-01-10T00:00:00.000Z' }),
       video({ id: 2, bv: 10, timems: 3000, end_time: '2025-01-11T00:00:00.000Z' }),
     ]
-    const month = monthStats(analyzeGames(videos), 'b', analyzeGames(videos))[0]
+    const month = monthStats(analyzeGames(videos), 'b')[0]
     expect(month?.timeTierShare).toHaveLength(9)
     expect(month?.timeTierShare[0]).toBeCloseTo(0.5)
     expect(month?.bvsTierShare[0]).toBe(0)

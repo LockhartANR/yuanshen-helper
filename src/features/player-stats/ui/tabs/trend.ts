@@ -15,7 +15,7 @@ import {
   YEAR_COPY_FIELDS,
 } from '../../trend-copy'
 import { LEVELS, LEVEL_LABELS } from '../../model'
-import { colorAttr, formatTime, numColorAttr } from './common'
+import { bvFloorCheckbox, colorAttr, formatTime, numColorAttr } from './common'
 
 type CopySettingsScope = 'month' | 'year'
 
@@ -190,25 +190,24 @@ function monthRows(data: TrendTabData): string {
           '</tr>'
         )
       }
-      const statsCells = month.hasScores
-        ? `<td class="num">${month.gamesPerDay.toFixed(1)}</td>` +
-          `<td class="num"${colorAttr(level, 'time', month.avgTime)}>${formatTime(month.avgTime)}</td>` +
-          `<td class="num">${formatTime(month.medianTime)}</td>` +
-          `<td class="num">${month.avgBv.toFixed(1)}</td>` +
-          `<td class="num"${colorAttr(level, 'bvs', month.avgBvs)}>${month.avgBvs.toFixed(3)}</td>` +
-          `<td class="num"${colorAttr(level, 'stnb', month.avgStnb)}>${month.avgStnb.toFixed(1)}</td>` +
-          `<td class="num">${month.hasOp ? month.avgOp.toFixed(1) : '—'}</td>` +
-          `<td class="num">${month.hasIs ? month.avgIs.toFixed(1) : '—'}</td>` +
-          `<td class="num"${month.hasCl ? colorAttr(level, 'bvs', month.avgCls) : ''}>${month.hasCl ? month.avgCls.toFixed(2) : '—'}</td>` +
-          `<td class="num"${month.hasCe ? colorAttr(level, 'bvs', month.avgCes) : ''}>${month.hasCe ? month.avgCes.toFixed(2) : '—'}</td>` +
-          `<td class="num"${month.hasCl && month.hasCe ? numColorAttr(month.avgCorr, 1 / 6) : ''}>${month.hasCl && month.hasCe ? month.avgCorr.toFixed(2) : '—'}</td>` +
-          `<td class="num"${month.hasCe ? numColorAttr(month.avgThrp, 1 / 6) : ''}>${month.hasCe ? month.avgThrp.toFixed(2) : '—'}</td>` +
-          `<td class="num">${month.hasPath ? Math.round(month.avgPath) : '—'}</td>` +
-          `<td class="num">${month.hasPath ? month.avgMov.toFixed(1) : '—'}</td>` +
-          `<td class="num">${month.breakRate === 0 ? '—' : month.breakRate}</td>` +
-          `<td class="num">${month.headScore}</td>` +
-          `<td class="num">${month.pbCount}</td>`
-        : '<td class="num" colspan="17">—</td>'
+      const statsCells =
+        `<td class="num">${month.gamesPerDay.toFixed(1)}</td>` +
+        `<td class="num"${colorAttr(level, 'time', month.avgTime)}>${formatTime(month.avgTime)}</td>` +
+        `<td class="num">${formatTime(month.medianTime)}</td>` +
+        `<td class="num">${month.avgBv.toFixed(1)}</td>` +
+        `<td class="num"${colorAttr(level, 'bvs', month.avgBvs)}>${month.avgBvs.toFixed(3)}</td>` +
+        `<td class="num"${colorAttr(level, 'stnb', month.avgStnb)}>${month.avgStnb.toFixed(1)}</td>` +
+        `<td class="num">${month.hasOp ? month.avgOp.toFixed(1) : '—'}</td>` +
+        `<td class="num">${month.hasIs ? month.avgIs.toFixed(1) : '—'}</td>` +
+        `<td class="num"${month.hasCl ? colorAttr(level, 'bvs', month.avgCls) : ''}>${month.hasCl ? month.avgCls.toFixed(2) : '—'}</td>` +
+        `<td class="num"${month.hasCe ? colorAttr(level, 'bvs', month.avgCes) : ''}>${month.hasCe ? month.avgCes.toFixed(2) : '—'}</td>` +
+        `<td class="num"${month.hasCl && month.hasCe ? numColorAttr(month.avgCorr, 1 / 6) : ''}>${month.hasCl && month.hasCe ? month.avgCorr.toFixed(2) : '—'}</td>` +
+        `<td class="num"${month.hasCe ? numColorAttr(month.avgThrp, 1 / 6) : ''}>${month.hasCe ? month.avgThrp.toFixed(2) : '—'}</td>` +
+        `<td class="num">${month.hasPath ? Math.round(month.avgPath) : '—'}</td>` +
+        `<td class="num">${month.hasPath ? month.avgMov.toFixed(1) : '—'}</td>` +
+        `<td class="num">${month.breakRate === 0 ? '—' : month.breakRate}</td>` +
+        `<td class="num">${month.headScore}</td>` +
+        `<td class="num">${month.pbCount}</td>`
 
       const tierBlock = (title: string, limits: number[], shares: number[]): string =>
         '<div class="month-tier-block">' +
@@ -216,20 +215,17 @@ function monthRows(data: TrendTabData): string {
         limits
           .map(
             (limit, index) =>
-              `<span class="month-tier-chip"><b>${limit}</b><em>${month.hasScores ? `${(shares[index]! * 100).toFixed(1)}%` : '—'}</em></span>`,
+              `<span class="month-tier-chip"><b>${limit}</b><em>${(shares[index]! * 100).toFixed(1)}%</em></span>`,
           )
           .join('') +
         '</div></div>'
 
       const detail =
         '<tr class="month-detail hidden"><td colspan="22">' +
-        (month.hasScores
-          ? '<div class="month-tier-grid">' +
-            tierBlock('用时分档', MONTH_TIME_TIERS[level], month.timeTierShare) +
-            tierBlock('3BVS 分档', MONTH_BVS_TIERS[level], month.bvsTierShare) +
-            '</div>'
-          : '<p class="muted">当月只有低于 3BV 下限的录像，没有有效成绩。</p>') +
-        '</td></tr>'
+        '<div class="month-tier-grid">' +
+        tierBlock('用时分档', MONTH_TIME_TIERS[level], month.timeTierShare) +
+        tierBlock('3BVS 分档', MONTH_BVS_TIERS[level], month.bvsTierShare) +
+        '</div></td></tr>'
 
       return (
         '<tr class="month-row" data-month-row="1">' +
@@ -250,32 +246,28 @@ function yearTables(data: TrendTabData): string {
   return LEVELS.map((level) => {
     const years = data.years[level]
     const rows = years
-      .map((year) => {
-        const stats = year.hasScores
-          ? `<td class="num"${colorAttr(level, 'time', year.avgTime)}>${year.avgTime.toFixed(3)}</td>` +
-            `<td class="num">${year.avgBv.toFixed(1)}</td>` +
-            `<td class="num"${colorAttr(level, 'bvs', year.avgBvs)}>${year.avgBvs.toFixed(3)}</td>` +
-            `<td class="num"${colorAttr(level, 'stnb', year.avgStnb)}>${year.avgStnb.toFixed(1)}</td>` +
-            `<td class="num"${year.hasCl ? colorAttr(level, 'bvs', year.avgCls) : ''}>${year.hasCl ? year.avgCls.toFixed(2) : '—'}</td>` +
-            `<td class="num"${year.hasCe ? colorAttr(level, 'bvs', year.avgCes) : ''}>${year.hasCe ? year.avgCes.toFixed(2) : '—'}</td>` +
-            `<td class="num">${year.hasPath ? year.avgMov.toFixed(1) : '—'}</td>` +
-            `<td class="num">${year.pbCount}</td>`
-          : '<td class="num" colspan="8">—</td>'
-        return (
+      .map((year) =>
           '<tr>' +
           `<td class="date">${year.year}</td>` +
           `<td class="num">${year.count}</td>` +
-          stats +
+          `<td class="num"${colorAttr(level, 'time', year.avgTime)}>${year.avgTime.toFixed(3)}</td>` +
+          `<td class="num">${year.avgBv.toFixed(1)}</td>` +
+          `<td class="num"${colorAttr(level, 'bvs', year.avgBvs)}>${year.avgBvs.toFixed(3)}</td>` +
+          `<td class="num"${colorAttr(level, 'stnb', year.avgStnb)}>${year.avgStnb.toFixed(1)}</td>` +
+          `<td class="num"${year.hasCl ? colorAttr(level, 'bvs', year.avgCls) : ''}>${year.hasCl ? year.avgCls.toFixed(2) : '—'}</td>` +
+          `<td class="num"${year.hasCe ? colorAttr(level, 'bvs', year.avgCes) : ''}>${year.hasCe ? year.avgCes.toFixed(2) : '—'}</td>` +
+          `<td class="num">${year.hasPath ? year.avgMov.toFixed(1) : '—'}</td>` +
+          `<td class="num">${year.pbCount}</td>` +
           trendCopyCell('year', year.year, level) +
-          '</tr>'
-        )
-      })
+          '</tr>',
+      )
       .join('')
     return (
       '<div class="card year-block">' +
-      '<div class="card-head">' +
+      '<div class="card-head bv-floor-head">' +
       `<h3 class="card-title">年汇总 · ${LEVEL_LABELS[level]}</h3>` +
       '<div class="month-tools">' +
+      bvFloorCheckbox(`year-${level}`, data.cardBvFloors[`year-${level}`]) +
       '<span class="muted">按年份聚合</span>' +
       `<button type="button" class="button" data-copy-panel="year" aria-expanded="${data.yearCopyOpen[level]}" aria-controls="year-copy-settings-${level}">复制设置</button>` +
       '</div></div>' +
@@ -299,6 +291,7 @@ export function renderTrendTab(data: TrendTabData): string {
     '</div>'
   const monthTools =
     '<div class="month-tools">' +
+    bvFloorCheckbox('month', data.cardBvFloors.month) +
     `<label class="check"><input type="checkbox" id="analysis-hide-empty"${data.hideEmptyMonths ? ' checked' : ''}> 隐藏无数据月份</label>` +
     levelTabs +
     `<button type="button" class="button" data-copy-panel="month" aria-expanded="${data.monthCopyOpen}" aria-controls="month-copy-settings">复制设置</button>` +
@@ -307,7 +300,9 @@ export function renderTrendTab(data: TrendTabData): string {
 
   return (
     '<div class="card">' +
-    '<div class="card-head"><h2 class="card-title">周 T37</h2><span class="muted">按参数槽位取用时 / 3BVS / STNB · T37 越小越好 · 点周行展开三级明细</span></div>' +
+    '<div class="card-head bv-floor-head"><h2 class="card-title">周 T37</h2>' +
+    bvFloorCheckbox('week', data.cardBvFloors.week) +
+    '<span class="muted">按参数槽位取用时 / 3BVS / STNB · T37 越小越好 · 点周行展开三级明细</span></div>' +
     '<div class="table-scroll">' +
     '<table class="data-table week-table">' +
     '<thead><tr><th>周起始</th><th class="num">局数</th><th class="num">T37</th><th class="num">B37</th><th class="num">S37</th><th class="num">ppp</th><th class="num">ΔT37</th><th class="copy-cell"></th><th class="exclusion-jump-cell"></th></tr></thead>' +
@@ -317,7 +312,7 @@ export function renderTrendTab(data: TrendTabData): string {
     '</div>' +
 
     '<div class="card">' +
-    `<div class="card-head"><h2 class="card-title">月均明细 · ${LEVEL_LABELS[data.monthLevel]}</h2>${monthTools}</div>` +
+    `<div class="card-head bv-floor-head"><h2 class="card-title">月均明细 · ${LEVEL_LABELS[data.monthLevel]}</h2>${monthTools}</div>` +
     copySettingsHtml(data, 'month') +
     '<div class="table-scroll">' +
     '<table class="data-table month-table">' +

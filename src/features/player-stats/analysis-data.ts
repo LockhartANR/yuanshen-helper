@@ -41,7 +41,7 @@ export interface AnalysisDataProvider {
   get(input: AnalysisDataInput): AnalysisDataSnapshot
 }
 
-type RangeData = Pick<AnalysisDataSnapshot, 'games' | 'rangeGames'>
+type RangeData = Pick<AnalysisDataSnapshot, 'games' | 'rangeGames' | 'unflooredGames'>
 
 function datasetKey(dataset: DatasetSnapshot): string {
   return `${dataset.source}|${dataset.identity}|${dataset.contentVersion}`
@@ -103,25 +103,24 @@ export function createAnalysisDataProvider(): AnalysisDataProvider {
     ].join('|')
     if (rangeCache?.key === key) return rangeCache.data
     // 全局筛选与梁山分共用同一份时段；「全部」不设日期边界。
-    const games = applyBvFloors(filtered, input.settings.bvFloors).filter((game) =>
+    const unflooredGames = filtered.filter((game) =>
       inDateRange(game.date, input.bounds),
     )
-    // 月年局数与 rAvg 保留 2–9，但不再套用各级 3BV 下限。
-    const rangeGames = filtered.filter(
-      (game) => game.bv >= 2 && inDateRange(game.date, input.bounds),
-    )
-    const data = { games, rangeGames }
+    const games = applyBvFloors(unflooredGames, input.settings.bvFloors)
+    // 月年 Top 局数、GC 与 rAvg 保留 2–9，不套用各级 3BV 下限。
+    const rangeGames = unflooredGames.filter((game) => game.bv >= 2)
+    const data = { games, rangeGames, unflooredGames }
     rangeCache = { key, data }
     return data
   }
 
-  function todayRows(
-    dataset: DatasetSnapshot,
-    dataNow: number,
-  ): ReturnType<typeof todayStats> {
-    const key = `${datasetKey(dataset)}|${dataNow}`
+  function todayRows(input: AnalysisDataInput): ReturnType<typeof todayStats> {
+    const { dataset, dataNow, settings } = input
+    const enabled = settings.cardBvFloors.today
+    const key = `${datasetKey(dataset)}|${dataNow}|${enabled ? JSON.stringify(settings.bvFloors) : 'all'}`
     if (todayCache?.key === key) return todayCache.rows
-    const rows = todayStats(ratingGamesFor(dataset), dataNow)
+    const games = ratingGamesFor(dataset)
+    const rows = todayStats(enabled ? applyBvFloors(games, settings.bvFloors) : games, dataNow)
     todayCache = { key, rows }
     return rows
   }
@@ -152,7 +151,7 @@ export function createAnalysisDataProvider(): AnalysisDataProvider {
     return {
       ...rangeGamesFor(input, filtered),
       ratingGames: ratingGamesFor(input.dataset),
-      today: todayRows(input.dataset, input.dataNow),
+      today: todayRows(input),
       history: historyFor(input),
     }
   }

@@ -1,9 +1,15 @@
 import { SITE_ORIGIN } from '../../../../shared/constants'
 import type { AnalysisGame } from '../../analysis'
+import type { BvFloorCard } from '../../analysis-settings'
 import { dateColorStyle, medianOf, numColorStyle, pbColorStyle } from '../../colors'
 import type { Level, TopStat, Video } from '../../model'
 
 export const STAT_LABELS: Record<TopStat, string> = { time: '用时', bvs: '3BVS', stnb: 'STNB' }
+
+export function bvFloorCheckbox(card: BvFloorCard, checked: boolean): string {
+  return '<label class="check bv-floor-check">' +
+    `<input type="checkbox" data-bv-floor-card="${card}"${checked ? ' checked' : ''}> 应用3BV下限</label>`
+}
 
 export function formatTime(seconds: number): string {
   return seconds.toFixed(3)

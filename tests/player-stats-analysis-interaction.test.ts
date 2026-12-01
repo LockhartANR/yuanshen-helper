@@ -24,6 +24,12 @@ class TestElement {
       select.dataset.rangeSelect = match[1]!
       this.append(select)
     }
+    for (const match of value.matchAll(/<input[^>]*data-bv-floor-card="([^"]+)"([^>]*)>/g)) {
+      const input = new TestElement('input')
+      input.dataset.bvFloorCard = match[1]!
+      input.checked = match[2]!.includes(' checked')
+      this.append(input)
+    }
     for (const match of value.matchAll(/<div[^>]*data-range-panel="([^"]+)"[^>]*>([\s\S]*?)<\/div>/g)) {
       const panel = new TestElement('div')
       panel.dataset.rangePanel = match[1]!
@@ -653,6 +659,34 @@ describe('从统计结果定位录像', () => {
         node.dataset[`exclusion${kind[0]!.toUpperCase()}${kind.slice(1)}`] === value,
     )!
   }
+
+  it('卡片开关立即重绘并恢复焦点，周月录像定位沿用各卡片下限', () => {
+    view.update([video({ level: 'e', bv: 120 })])
+    const toggle = (card: string): void => {
+      const input = root.querySelector(`input[data-bv-floor-card="${card}"]`)!
+      input.checked = !input.checked
+      input.emit('change')
+      const updated = root.querySelector(`input[data-bv-floor-card="${card}"]`)!
+      expect(document.activeElement).toBe(updated)
+    }
+    toggle('today')
+    expect(findClass('analysis-view').innerHTML).toContain('data-bv-floor-card="today" checked')
+    nav('trend')
+    toggle('week')
+    const week = String(new Date(2026, 10, 2).getTime())
+    jumpButton('week', week).emit('click')
+    expect(recordedScopes.at(-1)?.floors).toEqual({ b: 1, i: 1, e: 1 })
+    jumpButton('month', '2026-11').emit('click')
+    expect(recordedScopes.at(-1)?.floors).toEqual({ b: 10, i: 30, e: 100 })
+    toggle('month')
+    jumpButton('month', '2026-11').emit('click')
+    expect(recordedScopes.at(-1)?.floors).toEqual({ b: 1, i: 1, e: 1 })
+    toggle('week')
+    jumpButton('week', week).emit('click')
+    expect(recordedScopes.at(-1)?.floors).toEqual({ b: 10, i: 30, e: 100 })
+    nav('overview')
+    expect(findClass('analysis-view').innerHTML).toContain('data-bv-floor-card="today" checked')
+  })
 
   it('日历单日、周和月带入实际日期交集与当前口径，不复制也不展开原行', () => {
     view.update([

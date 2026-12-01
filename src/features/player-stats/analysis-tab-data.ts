@@ -75,6 +75,7 @@ export interface OverviewTabData {
   gamesLast30: number
   summary: LevelSummary[]
   today: TodayStat[]
+  todayBvFloor: boolean
   /** 今日复制文本按难度回查，点击时不再重新统计。 */
   todayCopies: Map<Level, string>
   rating: RatingSnapshot
@@ -105,6 +106,7 @@ export interface TrendTabData {
   yearCopyFields: readonly AnalysisSettings['yearCopyFields'][number][]
   monthCopyOpen: boolean
   yearCopyOpen: Record<Level, boolean>
+  cardBvFloors: AnalysisSettings['cardBvFloors']
 }
 
 /** 当前页签实际需要的展示数据。 */
@@ -231,6 +233,7 @@ function overviewTabData(snapshot: AnalysisSnapshot): OverviewTabData {
     gamesLast30: games.filter((game) => game.date >= now - 30 * 86_400_000).length,
     summary: summarize(games, now),
     today,
+    todayBvFloor: settings.cardBvFloors.today,
     todayCopies,
     rating,
     gc: gcStats(rangeGames),
@@ -285,12 +288,13 @@ export function withTrendCopyFields(
 }
 
 function trendTabData(snapshot: AnalysisSnapshot): TrendTabData {
-  const { games, rangeGames } = snapshot.data
+  const { games, unflooredGames } = snapshot.data
   const { settings, tab } = snapshot
+  const { cardBvFloors } = settings
   const now = snapshot.dataNow
   const level = tab.trendLevel
   const weeks = weekStats(
-    games,
+    cardBvFloors.week ? games : unflooredGames,
     10,
     now,
     true,
@@ -298,7 +302,7 @@ function trendTabData(snapshot: AnalysisSnapshot): TrendTabData {
     settings.t37Pads,
     settings.pppConsts,
   ).filter((week) => week.count > 0)
-  const allMonths = monthStats(games, level, rangeGames)
+  const allMonths = monthStats(cardBvFloors.month ? games : unflooredGames, level)
   const months = tab.hideEmptyMonths ? allMonths.filter((month) => month.count > 0) : allMonths
   const weekCopies = new Map<number, string>()
   const trendWeeks = weekCopyEntries(weeks)
@@ -312,7 +316,7 @@ function trendTabData(snapshot: AnalysisSnapshot): TrendTabData {
   }
   const years: Record<Level, YearStat[]> = { b: [], i: [], e: [] }
   for (const yearLevel of LEVELS) {
-    years[yearLevel] = yearStats(games, yearLevel, rangeGames)
+    years[yearLevel] = yearStats(cardBvFloors[`year-${yearLevel}`] ? games : unflooredGames, yearLevel)
   }
   return {
     kind: 'trend',
@@ -325,6 +329,7 @@ function trendTabData(snapshot: AnalysisSnapshot): TrendTabData {
     ...trendCopyData({ months, monthLevel: level, years }, settings),
     monthCopyOpen: tab.monthCopyOpen,
     yearCopyOpen: tab.yearCopyOpen,
+    cardBvFloors,
   }
 }
 

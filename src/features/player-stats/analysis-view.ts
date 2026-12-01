@@ -12,6 +12,7 @@ import {
 import type { ExclusionCandidateScope } from './statistics-exclusion-candidates'
 import { createAnalysisController } from './analysis-controller'
 import { tabDataFor, withTrendCopyFields } from './analysis-tab-data'
+import { isBvFloorCard } from './analysis-settings'
 import type { AnalysisTabData } from './analysis-tab-data'
 import type {
   AnalysisSettingsPatch,
@@ -336,7 +337,7 @@ export function createAnalysisView(options: AnalysisViewOptions = {}): AnalysisV
       return
     }
     countNote.textContent = `统计样本 ${formatCount(games.length)} 局${filterState.nfOnly ? ' · NF' : ''}`
-    countNote.title = '应用公共筛选及各级 3BV 下限；今日成绩、月年局数和全时段定阶使用各自口径。'
+    countNote.title = '应用公共筛选及各级 3BV 下限；今日成绩与趋势卡片另按各自的「应用3BV下限」选择统计，全时段定阶使用独立口径。'
   }
 
   /** 梁山分只用时间截取历史；软件与只看 NF 在该页禁用，离开时恢复。 */
@@ -502,6 +503,7 @@ export function createAnalysisView(options: AnalysisViewOptions = {}): AnalysisV
     endExclusive: number,
     levels: readonly Level[],
     label: string,
+    applyBvFloor = true,
   ): void {
     if (!options.onViewRecordings) return
     const clipped = intersectCandidateRange(start, endExclusive, snapshot.bounds)
@@ -513,7 +515,7 @@ export function createAnalysisView(options: AnalysisViewOptions = {}): AnalysisV
       levels: [...levels],
       software: snapshot.dataset.source === 'csv' ? 'all' : snapshot.filters.software,
       nfOnly: snapshot.filters.nfOnly,
-      floors: { ...snapshot.settings.bvFloors },
+      floors: applyBvFloor ? { ...snapshot.settings.bvFloors } : { b: 1, i: 1, e: 1 },
       label,
       origin: 'jump',
     })
@@ -533,6 +535,7 @@ export function createAnalysisView(options: AnalysisViewOptions = {}): AnalysisV
       addLocalDays(start, 7),
       LEVELS,
       `周 ${formatShortDate(start)}–${formatShortDate(addLocalDays(start, 6))}`,
+      settings.cardBvFloors.week,
     )
   }
 
@@ -549,6 +552,7 @@ export function createAnalysisView(options: AnalysisViewOptions = {}): AnalysisV
       end,
       [level],
       `${year}年${month}月 · ${LEVEL_LABELS[level]}`,
+      settings.cardBvFloors.month,
     )
   }
 
@@ -735,6 +739,13 @@ export function createAnalysisView(options: AnalysisViewOptions = {}): AnalysisV
       return
     }
     const input = event.target as HTMLInputElement
+    const card = input.dataset.bvFloorCard
+    if (isBvFloorCard(card)) {
+      controller.updateSettings({ cardBvFloors: { [card]: input.checked } })
+      // 重绘会替换当前复选框，恢复焦点以便继续使用键盘切换。
+      viewHost.querySelector<HTMLInputElement>(`input[data-bv-floor-card="${card}"]`)?.focus({ preventScroll: true })
+      return
+    }
     const copyField = input.dataset.copyField
     if (copyField) {
       const scope = input.dataset.copyScope

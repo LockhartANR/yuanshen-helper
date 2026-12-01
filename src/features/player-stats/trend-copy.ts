@@ -53,19 +53,19 @@ interface MonthCopyFieldSpec extends CopyFieldSpec<MonthStat, MonthCopyField> {
   group: (typeof MONTH_COPY_GROUPS)[number]['key']
 }
 
-/** 依赖成绩样本的指标：没有达标成绩时统一输出 —。 */
-function scoreText(row: { hasScores: boolean }, available: boolean, text: string): string {
-  return row.hasScores && available ? text : '—'
+/** 空月份与缺失字段统一输出 —，真实零值保留。 */
+function scoreText(row: { count: number }, available: boolean, text: string): string {
+  return row.count > 0 && available ? text : '—'
 }
 
 function averageLine(row: {
-  hasScores: boolean
+  count: number
   avgTime: number
   avgBvs: number
   avgStnb: number
   avgBv: number
 }): string {
-  return row.hasScores
+  return row.count > 0
     ? `Avg T ${row.avgTime.toFixed(3)} | B ${row.avgBvs.toFixed(3)} | S ${row.avgStnb.toFixed(1)} | 3BV ${row.avgBv.toFixed(1)}`
     : 'Avg T — | B — | S — | 3BV —'
 }
@@ -236,7 +236,7 @@ export function yearCopyText(
   const selected = new Set<YearCopyField>(fields)
   const lines = [
     `年成绩 · ${row.year} · ${LEVEL_EN[level]}`,
-    `Games ${row.count} | 新 PB ${row.hasScores ? row.pbCount : '—'}`,
+    `Games ${row.count} | 新 PB ${row.pbCount}`,
     averageLine(row),
   ]
   const parts = YEAR_COPY_FIELDS.filter((spec) => selected.has(spec.field)).map(
